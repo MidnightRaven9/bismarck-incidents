@@ -14,6 +14,31 @@ export interface Incident {
   lon: number;
 }
 
+/** Runtime shape check for incidents restored from the on-device cache. */
+export function isValidIncident(v: unknown): v is Incident {
+  if (v === null || typeof v !== 'object') return false;
+  const i = v as Record<string, unknown>;
+  const finiteOrNull = (x: unknown) =>
+    x === null || (typeof x === 'number' && Number.isFinite(x));
+  return (
+    typeof i.id === 'number' &&
+    Number.isFinite(i.id) &&
+    typeof i.nature === 'string' &&
+    (i.category === 'CRIME' || i.category === 'TRAFFIC' || i.category === 'OTHER') &&
+    finiteOrNull(i.streetNo) &&
+    typeof i.streetOnly === 'string' &&
+    finiteOrNull(i.closedAt) &&
+    typeof i.eventId === 'string' &&
+    typeof i.reportNo === 'string' &&
+    typeof i.lat === 'number' &&
+    Number.isFinite(i.lat) &&
+    Math.abs(i.lat) <= 90 &&
+    typeof i.lon === 'number' &&
+    Number.isFinite(i.lon) &&
+    Math.abs(i.lon) <= 180
+  );
+}
+
 export const DAY_MS = 86_400_000;
 
 export const RANGES: { label: string; days: number }[] = [

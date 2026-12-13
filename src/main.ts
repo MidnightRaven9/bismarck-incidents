@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './style.css';
+import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -9,6 +10,7 @@ import {
   byNature,
   countByCategory,
   fetchLast30Days,
+  isValidIncident,
   parseStartView,
   filterIncidents,
   titleNature,
@@ -23,13 +25,9 @@ const CATEGORY_LABEL: Record<CategoryFilter, string> = {
   TRAFFIC: 'Traffic',
   OTHER: 'Service',
 };
-const CATEGORY_COLOR: Record<Category, string> = {
-  CRIME: '#ff2d95',
-  TRAFFIC: '#00e5ff',
-  OTHER: '#b967ff',
-};
 const CACHE_KEY = 'bismarck-incidents-cache-v1';
 const LIST_PAGE = 200;
+const DAY_MS = 86_400_000;
 const OFFICIAL_URL =
   'https://bismarck.maps.arcgis.com/apps/dashboards/b2e6a2b4ff9f4e9bb0ce4049f0fee806';
 
@@ -91,9 +89,13 @@ function renderMap(filtered: Incident[]): void {
   firstClusterGroup = null;
   if (currentView !== 'map' || filtered.length === 0) return;
   const CELL = 72;
+  const size = map.getSize();
   const groups = new Map<string, Incident[]>();
   for (const inc of filtered) {
     const p = map.latLngToContainerPoint([inc.lat, inc.lon]);
+    // Cull off-screen points (with margin) so distant incidents don't create
+    // phantom clusters or hundreds of off-screen marker DOM nodes.
+    if (p.x < -80 || p.x > size.x + 80 || p.y < -80 || p.y > size.y + 80) continue;
     const key = `${Math.floor(p.x / CELL)}:${Math.floor(p.y / CELL)}`;
     const arr = groups.get(key);
     if (arr) arr.push(inc);
@@ -130,7 +132,7 @@ function renderMap(filtered: Incident[]): void {
           // same-point fitBounds visibly does nothing. Small clusters get a
           // chooser list instead; larger spread-out clusters zoom in as before.
           const uniquePoints = new Set(group.map((i) => `${i.lat},${i.lon}`)).size;
-          if (uniquePoints === 1 || group.length <= 8) {
+          if (uniquePoints === 1 || group.length <= 8 || map.getZoom() >= 19) {
             openCluster(group);
           } else {
             map.fitBounds(L.latLngBounds(group.map((i) => [i.lat, i.lon] as [number, number])), { padding: [30, 30] });
@@ -195,7 +197,6 @@ function relativeTime(ts: number | null): string {
   if (diff < 7 * DAY_MS) return `${Math.floor(diff / DAY_MS)}d ago`;
   return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
-const DAY_MS = 86_400_000;
 
 function formatDate(ts: number | null): string {
   if (ts === null) return 'Unknown date';
@@ -320,7 +321,20 @@ function renderAll(rebuildChips = true): void {
 }
 
 /* ---------------- detail sheet ---------------- */
+let returnFocus: HTMLElement | null = null;
+function rememberFocus(): void {
+  const a = document.activeElement;
+  if (a instanceof HTMLElement) returnFocus = a;
+}
+function restoreFocus(): void {
+  if (returnFocus && returnFocus.isConnected) {
+    returnFocus.focus({ preventScroll: true });
+  }
+  returnFocus = null;
+}
+
 function openDetail(inc: Incident): void {
+  rememberFocus();
   selected = inc;
   const badge = $<HTMLParagraphElement>('detail-category');
   badge.className = `badge cat-${inc.category}`;
@@ -334,6 +348,7 @@ function openDetail(inc: Incident): void {
   $<HTMLDivElement>('detail-report-row').hidden = !inc.reportNo;
   $<HTMLDivElement>('detail-sheet').hidden = false;
   $<HTMLDivElement>('sheet-scrim').hidden = false;
+  $<HTMLButtonElement>('detail-close').focus({ preventScroll: true });
 }
 
 function closeDetail(): void {
@@ -341,10 +356,12 @@ function closeDetail(): void {
   // Keep the cluster chooser (if open) underneath; only drop the scrim with it.
   if ($<HTMLDivElement>('cluster-sheet').hidden) {
     $<HTMLDivElement>('sheet-scrim').hidden = true;
+    restoreFocus();
   }
 }
 
 function openCluster(group: Incident[]): void {
+  rememberFocus();
   const sorted = [...group].sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
   $<HTMLHeadingElement>('cluster-title').textContent =
     `${sorted.length} incident${sorted.length === 1 ? '' : 's'} here`;
@@ -357,12 +374,14 @@ function openCluster(group: Incident[]): void {
   }
   $<HTMLDivElement>('cluster-sheet').hidden = false;
   $<HTMLDivElement>('sheet-scrim').hidden = false;
+  $<HTMLButtonElement>('cluster-close').focus({ preventScroll: true });
 }
 
 function closeCluster(): void {
   $<HTMLDivElement>('cluster-sheet').hidden = true;
   $<HTMLDivElement>('detail-sheet').hidden = true;
   $<HTMLDivElement>('sheet-scrim').hidden = true;
+  restoreFocus();
 }
 
 $<HTMLButtonElement>('detail-close').addEventListener('click', closeDetail);
@@ -370,6 +389,11 @@ $<HTMLButtonElement>('cluster-close').addEventListener('click', closeCluster);
 $<HTMLDivElement>('sheet-scrim').addEventListener('click', () => {
   closeDetail();
   closeCluster();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$<HTMLDivElement>('detail-sheet').hidden) closeDetail();
+  else if (!$<HTMLDivElement>('cluster-sheet').hidden) closeCluster();
 });
 $<HTMLButtonElement>('detail-show-map').addEventListener('click', () => {
   if (!selected) return;
@@ -429,12 +453,9 @@ for (const r of RANGES) {
 searchInput.addEventListener('input', () => {
   query = searchInput.value;
   listLimit = LIST_PAGE;
+  // Chip counts depend only on the date range, not the query — no chip rebuild.
   renderAll(false);
-  renderCategoryChipsCountOnly();
 });
-function renderCategoryChipsCountOnly(): void {
-  renderCategoryChips();
-}
 
 $<HTMLButtonElement>('show-more').addEventListener('click', () => {
   listLimit += LIST_PAGE;
@@ -450,7 +471,15 @@ function loadCache(): CacheShape | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CacheShape;
     if (!Array.isArray(parsed.incidents) || typeof parsed.at !== 'number') return null;
-    return parsed;
+    // Validate every entry and drop duplicates — a corrupt/partial cache must
+    // never crash rendering (bad coords, wrong types, stale schema).
+    const seen = new Set<number>();
+    const incidents = parsed.incidents.filter((i) => {
+      if (!isValidIncident(i) || seen.has(i.id)) return false;
+      seen.add(i.id);
+      return true;
+    });
+    return { at: parsed.at, incidents };
   } catch {
     return null;
   }
@@ -473,7 +502,20 @@ function setUpdatedLabel(at: number | null, stale: boolean): void {
   updatedLabel.textContent = `${stale ? 'Cached from' : 'Updated'} ${when} · ${incidents.length} in 30d`;
 }
 
+let loadInFlight: Promise<void> | null = null;
+let deepLinkHandled = false;
+
 async function load(blocking: boolean): Promise<void> {
+  if (loadInFlight) return loadInFlight;
+  loadInFlight = doLoad(blocking);
+  try {
+    await loadInFlight;
+  } finally {
+    loadInFlight = null;
+  }
+}
+
+async function doLoad(blocking: boolean): Promise<void> {
   if (blocking && incidents.length === 0) loadingOverlay.hidden = false;
   $<HTMLButtonElement>('refresh-btn').setAttribute('aria-busy', 'true');
   try {
@@ -483,8 +525,11 @@ async function load(blocking: boolean): Promise<void> {
     setUpdatedLabel(Date.now(), false);
     listLimit = LIST_PAGE;
     renderAll();
-    // Deep links: ?incident=<eventId>|first opens details; ?cluster=first opens
-    // the first map cluster's chooser (handy for testing/sharing a spot).
+    // Deep links (once per page load, so Refresh doesn't reopen sheets):
+    // ?incident=<eventId>|first opens details; ?cluster=first opens the first
+    // map cluster's chooser (handy for testing/sharing a spot).
+    if (deepLinkHandled) return;
+    deepLinkHandled = true;
     const params = new URLSearchParams(location.search);
     const incidentParam = params.get('incident');
     if (incidentParam) {
@@ -523,6 +568,20 @@ document.querySelectorAll<HTMLAnchorElement>('.official-link').forEach((link) =>
 });
 
 /* ---------------- boot ---------------- */
+// Android back: sheets first, then back to the Map tab, then exit.
+if (Capacitor.isNativePlatform()) {
+  void App.addListener('backButton', () => {
+    if (!$<HTMLDivElement>('detail-sheet').hidden) {
+      closeDetail();
+    } else if (!$<HTMLDivElement>('cluster-sheet').hidden) {
+      closeCluster();
+    } else if (currentView !== 'map') {
+      switchView('map');
+    } else {
+      void App.exitApp();
+    }
+  });
+}
 const viewParam = new URLSearchParams(location.search).get('view');
 if (viewParam === 'list' || viewParam === 'stats' || viewParam === 'map') {
   switchView(viewParam);

@@ -12,6 +12,7 @@ import {
   byNature,
   RANGES,
   parseStartView,
+  isValidIncident,
   type Incident,
 } from './incidents.ts';
 
@@ -153,6 +154,25 @@ test('parseStartView accepts a valid lat/lon/zoom deep link', () => {
   });
   assert.equal(parseStartView('?zoom=20').zoom, 20);
   assert.equal(parseStartView('?zoom=2').zoom, 13);
+});
+
+test('isValidIncident accepts well-formed incidents and rejects malformed cache entries', () => {
+  const good = inc({});
+  assert.equal(isValidIncident(good), true);
+  assert.equal(isValidIncident(inc({ closedAt: null, streetNo: null, reportNo: '' })), true);
+  assert.equal(isValidIncident(null), false);
+  assert.equal(isValidIncident('incident'), false);
+  assert.equal(isValidIncident({ ...good, id: 'x' }), false);
+  assert.equal(isValidIncident({ ...good, lat: NaN }), false);
+  assert.equal(isValidIncident({ ...good, lat: 999 }), false);
+  assert.equal(isValidIncident({ ...good, lon: Infinity }), false);
+  assert.equal(isValidIncident({ ...good, category: 'BOGUS' }), false);
+  assert.equal(isValidIncident({ ...good, nature: 42 }), false);
+  assert.equal(isValidIncident({ ...good, closedAt: '2026-12-13' }), false);
+  assert.equal(isValidIncident({ ...good, eventId: 123 }), false);
+  assert.equal(isValidIncident({ ...good, streetNo: '1400' }), false);
+  const { reportNo: _drop, ...missing } = good;
+  assert.equal(isValidIncident(missing), false);
 });
 
 test('fetchLast30Days paginates and dedupes across pages', async () => {
