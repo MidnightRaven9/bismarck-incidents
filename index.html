@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0614" />
+    <meta name="description" content="Bismarck, ND police incidents map, list and statistics — rebuilt from the City of Bismarck public dashboard data." />
+    <title>Bismarck Incidents</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="app-header">
+        <div class="header-row">
+          <div class="title-block">
+            <h1 class="glitch" data-text="BISMARCK INCIDENTS">BISMARCK INCIDENTS</h1>
+            <p class="subtitle">POLICE INCIDENT MAP // BISMARCK, ND</p>
+          </div>
+          <button id="refresh-btn" class="icon-btn" type="button" aria-label="Refresh incidents">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          </button>
+        </div>
+        <p id="updated-label" class="updated-label mono">Loading incidents…</p>
+        <div class="sunset-divider" aria-hidden="true"></div>
+      </header>
+
+      <div class="filter-bar">
+        <div id="range-control" class="segmented" role="group" aria-label="Date range"></div>
+        <div id="category-control" class="chips" role="group" aria-label="Category"></div>
+      </div>
+
+      <div id="error-banner" class="error-banner" hidden>
+        <span id="error-text">Couldn’t load incidents.</span>
+        <button id="error-retry" class="retry-btn" type="button">Retry</button>
+      </div>
+
+      <main id="main">
+        <section id="view-map" class="view active" aria-label="Map">
+          <div id="map" aria-label="Incident map of Bismarck"></div>
+          <p class="map-note">Locations are intentionally offset by the City — <strong>not</strong> exact incident addresses. Tap a cluster to zoom in.</p>
+        </section>
+
+        <section id="view-list" class="view" aria-label="Incidents list">
+          <label class="search-box">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="search-input" type="search" placeholder="Search nature or street…" autocomplete="off" aria-label="Search incidents" />
+          </label>
+          <p id="list-count" class="list-count mono"></p>
+          <ul id="incident-list" class="incident-list"></ul>
+          <div id="list-empty" class="empty-state" hidden>
+            <p class="empty-title">NO SIGNAL IN THE VOID</p>
+            <p>No incidents match these filters. Try a wider date range or clear the search.</p>
+          </div>
+          <button id="show-more" class="show-more-btn" type="button" hidden>Show more</button>
+        </section>
+
+        <section id="view-stats" class="view" aria-label="Statistics">
+          <div id="stats-tabs" class="segmented stats-tabs" role="group" aria-label="Statistics category"></div>
+          <div class="stats-hero">
+            <span id="stats-count" class="stats-count mono">0</span>
+            <span id="stats-count-label" class="stats-count-label">incidents</span>
+          </div>
+          <ul id="stats-list" class="stats-list"></ul>
+          <p class="stats-note">Ranked by incident nature for the selected date range. Tap a row to filter the incident list.</p>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <p>Unofficial app — not affiliated with the City of Bismarck or its Police Department.</p>
+        <p>Data: City of Bismarck GIS · <a id="official-link" href="https://bismarck.maps.arcgis.com/apps/dashboards/b2e6a2b4ff9f4e9bb0ce4049f0fee806" target="_blank" rel="noopener">Official dashboard</a></p>
+        <p>Incident locations are intentionally offset and are not precise locations.</p>
+      </footer>
+
+      <nav class="bottom-nav" aria-label="Primary">
+        <button type="button" class="nav-btn active" data-view="map" aria-label="Map">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>
+          <span>Map</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="list" aria-label="Incidents">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
+          <span>Incidents</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="stats" aria-label="Stats">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          <span>Stats</span>
+        </button>
+      </nav>
+
+      <div id="detail-sheet" class="detail-sheet" hidden role="dialog" aria-modal="false" aria-label="Incident details">
+        <button id="detail-close" class="icon-btn detail-close" type="button" aria-label="Close details">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <p id="detail-category" class="badge"></p>
+        <h2 id="detail-nature"></h2>
+        <dl class="detail-fields mono">
+          <div><dt>Location</dt><dd id="detail-location"></dd></div>
+          <div><dt>Date</dt><dd id="detail-date"></dd></div>
+          <div id="detail-event-row"><dt>Event ID</dt><dd id="detail-event"></dd></div>
+          <div id="detail-report-row"><dt>Report #</dt><dd id="detail-report"></dd></div>
+        </dl>
+        <p class="detail-note">Block-level location. The City intentionally offsets incident locations — this is not an exact address.</p>
+        <button id="detail-show-map" class="primary-btn" type="button">Show on map</button>
+      </div>
+      <div id="sheet-scrim" class="sheet-scrim" hidden></div>
+
+      <div id="loading" class="loading-overlay">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="glitch small" data-text="SCANNING THE VOID">SCANNING THE VOID</p>
+        <p class="loading-sub mono">fetching Bismarck incidents…</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "bismarck-incidents",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test src/lib/incidents.test.ts"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.1.1",
+    "leaflet": "^1.9.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
+    "@types/leaflet": "^1.9.12",
+    "@types/node": "^22.14.0",
+    "typescript": "~5.8.2",
+    "vite": "^6.2.3"
+  }
+}

@@ -1,0 +1,461 @@
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import './style.css';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
+import {
+  RANGES,
+  blockLocation,
+  byNature,
+  countByCategory,
+  fetchLast30Days,
+  filterIncidents,
+  titleNature,
+  type Category,
+  type CategoryFilter,
+  type Incident,
+} from './lib/incidents';
+
+const CATEGORY_LABEL: Record<CategoryFilter, string> = {
+  ALL: 'All',
+  CRIME: 'Crime',
+  TRAFFIC: 'Traffic',
+  OTHER: 'Service',
+};
+const CATEGORY_COLOR: Record<Category, string> = {
+  CRIME: '#ff2d95',
+  TRAFFIC: '#00e5ff',
+  OTHER: '#b967ff',
+};
+const CACHE_KEY = 'bismarck-incidents-cache-v1';
+const LIST_PAGE = 200;
+const OFFICIAL_URL =
+  'https://bismarck.maps.arcgis.com/apps/dashboards/b2e6a2b4ff9f4e9bb0ce4049f0fee806';
+
+function $<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`missing #${id}`);
+  return el as T;
+}
+
+let incidents: Incident[] = [];
+let rangeDays: number | null = 30;
+let category: CategoryFilter = 'ALL';
+let query = '';
+let statsCategory: Category = 'CRIME';
+let currentView: 'map' | 'list' | 'stats' = 'map';
+let listLimit = LIST_PAGE;
+let selected: Incident | null = null;
+
+const rangeControl = $<HTMLDivElement>('range-control');
+const categoryControl = $<HTMLDivElement>('category-control');
+const searchInput = $<HTMLInputElement>('search-input');
+const updatedLabel = $<HTMLParagraphElement>('updated-label');
+const errorBanner = $<HTMLDivElement>('error-banner');
+const errorText = $<HTMLSpanElement>('error-text');
+const loadingOverlay = $<HTMLDivElement>('loading');
+
+/* ---------------- map ---------------- */
+const map = L.map('map', { zoomControl: true }).setView([46.82, -100.73], 13);
+// Esri World Dark Gray Canvas — same basemap as the city dashboard, no API key
+// (CARTO's dark tiles now require a key, verified by screenshot 2026-12-13).
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors',
+  maxZoom: 19,
+}).addTo(map);
+const markerLayer = L.layerGroup().addTo(map);
+
+function dominantCategory(group: Incident[]): Category {
+  const counts = countByCategory(group);
+  if (counts.CRIME >= counts.TRAFFIC && counts.CRIME >= counts.OTHER) return 'CRIME';
+  return counts.TRAFFIC >= counts.OTHER ? 'TRAFFIC' : 'OTHER';
+}
+
+function renderMap(filtered: Incident[]): void {
+  markerLayer.clearLayers();
+  if (currentView !== 'map' || filtered.length === 0) return;
+  const CELL = 72;
+  const groups = new Map<string, Incident[]>();
+  for (const inc of filtered) {
+    const p = map.latLngToContainerPoint([inc.lat, inc.lon]);
+    const key = `${Math.floor(p.x / CELL)}:${Math.floor(p.y / CELL)}`;
+    const arr = groups.get(key);
+    if (arr) arr.push(inc);
+    else groups.set(key, [inc]);
+  }
+  for (const group of groups.values()) {
+    if (group.length === 1) {
+      const inc = group[0];
+      const icon = L.divIcon({
+        className: '',
+        html: `<div class="incident-dot cat-${inc.category}"></div>`,
+        iconSize: [15, 15],
+        iconAnchor: [7, 7],
+      });
+      L.marker([inc.lat, inc.lon], { icon })
+        .on('click', () => openDetail(inc))
+        .addTo(markerLayer);
+    } else {
+      const lat = group.reduce((s, i) => s + i.lat, 0) / group.length;
+      const lon = group.reduce((s, i) => s + i.lon, 0) / group.length;
+      const dom = dominantCategory(group);
+      const label = group.length > 999 ? '999+' : String(group.length);
+      const icon = L.divIcon({
+        className: '',
+        html: `<div class="cluster-badge cat-${dom}">${label}</div>`,
+        iconSize: [38, 38],
+        iconAnchor: [19, 19],
+      });
+      L.marker([lat, lon], { icon })
+        .on('click', () => {
+          map.fitBounds(L.latLngBounds(group.map((i) => [i.lat, i.lon] as [number, number])), { padding: [30, 30] });
+        })
+        .addTo(markerLayer);
+    }
+  }
+}
+
+let mapRenderTimer: ReturnType<typeof setTimeout> | undefined;
+map.on('moveend zoomend', () => {
+  clearTimeout(mapRenderTimer);
+  mapRenderTimer = setTimeout(() => renderAll(false), 120);
+});
+
+/* ---------------- filtering / rendering ---------------- */
+function rangeFiltered(): Incident[] {
+  return filterIncidents(incidents, { rangeDays, category: 'ALL', nowMs: Date.now() });
+}
+
+function currentFiltered(): Incident[] {
+  return filterIncidents(incidents, { rangeDays, category, query, nowMs: Date.now() });
+}
+
+function renderCategoryChips(): void {
+  const counts = countByCategory(rangeFiltered());
+  categoryControl.replaceChildren();
+  const all: CategoryFilter[] = ['ALL', 'CRIME', 'TRAFFIC', 'OTHER'];
+  for (const cat of all) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.category = cat;
+    btn.className = cat === category ? 'active' : '';
+    btn.setAttribute('aria-pressed', String(cat === category));
+    const label = document.createElement('span');
+    label.textContent = CATEGORY_LABEL[cat];
+    const num = document.createElement('span');
+    num.className = 'chip-count mono';
+    num.textContent = String(cat === 'ALL' ? counts.total : counts[cat]);
+    btn.append(label, num);
+    btn.addEventListener('click', () => {
+      category = cat;
+      listLimit = LIST_PAGE;
+      renderAll();
+    });
+    categoryControl.append(btn);
+  }
+}
+
+function relativeTime(ts: number | null): string {
+  if (ts === null) return 'Unknown date';
+  const diff = Date.now() - ts;
+  if (diff < 60_000) return 'Just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < DAY_MS) return `${Math.floor(diff / 3_600_000)}h ago`;
+  if (diff < 7 * DAY_MS) return `${Math.floor(diff / DAY_MS)}d ago`;
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+const DAY_MS = 86_400_000;
+
+function formatDate(ts: number | null): string {
+  if (ts === null) return 'Unknown date';
+  return new Date(ts).toLocaleString(undefined, {
+    weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+}
+
+function renderList(filtered: Incident[]): void {
+  const list = $<HTMLUListElement>('incident-list');
+  list.replaceChildren();
+  const sorted = [...filtered].sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
+  const shown = sorted.slice(0, listLimit);
+  for (const inc of shown) {
+    const li = document.createElement('li');
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `incident-row cat-${inc.category}`;
+    const top = document.createElement('span');
+    top.className = 'row-top';
+    const nature = document.createElement('span');
+    nature.className = 'row-nature';
+    nature.textContent = titleNature(inc.nature) || 'Unknown incident';
+    const badge = document.createElement('span');
+    badge.className = `badge cat-${inc.category}`;
+    badge.textContent = CATEGORY_LABEL[inc.category];
+    top.append(nature, badge);
+    const meta = document.createElement('span');
+    meta.className = 'row-meta mono';
+    meta.textContent = `${blockLocation(inc)} · ${relativeTime(inc.closedAt)}`;
+    row.append(top, meta);
+    row.addEventListener('click', () => openDetail(inc));
+    li.append(row);
+    list.append(li);
+  }
+  const rangeLabel = RANGES.find((r) => r.days === rangeDays)?.label ?? 'All time';
+  $<HTMLParagraphElement>('list-count').textContent =
+    `${sorted.length} incident${sorted.length === 1 ? '' : 's'} · last ${rangeLabel}`.toUpperCase();
+  $<HTMLDivElement>('list-empty').hidden = sorted.length !== 0;
+  $<HTMLButtonElement>('show-more').hidden = shown.length >= sorted.length;
+}
+
+function renderStatsTabs(): void {
+  const wrap = $<HTMLDivElement>('stats-tabs');
+  wrap.replaceChildren();
+  const cats: { key: Category; label: string }[] = [
+    { key: 'CRIME', label: 'Crimes' },
+    { key: 'TRAFFIC', label: 'Traffic' },
+    { key: 'OTHER', label: 'Service' },
+  ];
+  for (const c of cats) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = c.label;
+    btn.dataset.category = c.key;
+    btn.className = c.key === statsCategory ? 'active' : '';
+    btn.setAttribute('aria-pressed', String(c.key === statsCategory));
+    btn.addEventListener('click', () => {
+      statsCategory = c.key;
+      renderStats();
+    });
+    wrap.append(btn);
+  }
+}
+
+function renderStats(): void {
+  renderStatsTabs();
+  const ranged = rangeFiltered();
+  const counts = countByCategory(ranged);
+  $<HTMLSpanElement>('stats-count').textContent = String(counts[statsCategory]);
+  $<HTMLSpanElement>('stats-count-label').textContent =
+    `${CATEGORY_LABEL[statsCategory]} incidents`;
+  const listEl = $<HTMLUListElement>('stats-list');
+  listEl.replaceChildren();
+  const rows = byNature(ranged, statsCategory).slice(0, 15);
+  const max = rows.length ? rows[0].count : 0;
+  for (const row of rows) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'stats-row';
+    const head = document.createElement('span');
+    head.className = 'stats-row-head';
+    const name = document.createElement('span');
+    name.className = 'stats-row-nature';
+    name.textContent = titleNature(row.nature) || 'Unknown';
+    const meta = document.createElement('span');
+    meta.className = 'stats-row-meta mono';
+    meta.textContent = `${row.count} · ${row.pct}%`;
+    head.append(name, meta);
+    const track = document.createElement('span');
+    track.className = 'stats-bar-track';
+    const fill = document.createElement('span');
+    fill.className = 'stats-bar-fill';
+    fill.style.display = 'block';
+    fill.style.width = max ? `${Math.max(4, Math.round((row.count / max) * 100))}%` : '0%';
+    track.append(fill);
+    btn.append(head, track);
+    btn.addEventListener('click', () => {
+      category = statsCategory;
+      query = titleNature(row.nature);
+      searchInput.value = query;
+      listLimit = LIST_PAGE;
+      switchView('list');
+      renderAll();
+    });
+    li.append(btn);
+    listEl.append(li);
+  }
+}
+
+function renderAll(rebuildChips = true): void {
+  const filtered = currentFiltered();
+  if (rebuildChips) renderCategoryChips();
+  renderMap(filtered);
+  if (currentView === 'list') renderList(filtered);
+  if (currentView === 'stats') renderStats();
+}
+
+/* ---------------- detail sheet ---------------- */
+function openDetail(inc: Incident): void {
+  selected = inc;
+  const badge = $<HTMLParagraphElement>('detail-category');
+  badge.className = `badge cat-${inc.category}`;
+  badge.textContent = CATEGORY_LABEL[inc.category];
+  $<HTMLHeadingElement>('detail-nature').textContent = titleNature(inc.nature) || 'Unknown incident';
+  $<HTMLElement>('detail-location').textContent = blockLocation(inc);
+  $<HTMLElement>('detail-date').textContent = formatDate(inc.closedAt);
+  $<HTMLElement>('detail-event').textContent = inc.eventId || '—';
+  $<HTMLDivElement>('detail-event-row').hidden = !inc.eventId;
+  $<HTMLElement>('detail-report').textContent = inc.reportNo;
+  $<HTMLDivElement>('detail-report-row').hidden = !inc.reportNo;
+  $<HTMLDivElement>('detail-sheet').hidden = false;
+  $<HTMLDivElement>('sheet-scrim').hidden = false;
+}
+
+function closeDetail(): void {
+  $<HTMLDivElement>('detail-sheet').hidden = true;
+  $<HTMLDivElement>('sheet-scrim').hidden = true;
+}
+
+$<HTMLButtonElement>('detail-close').addEventListener('click', closeDetail);
+$<HTMLDivElement>('sheet-scrim').addEventListener('click', closeDetail);
+$<HTMLButtonElement>('detail-show-map').addEventListener('click', () => {
+  if (!selected) return;
+  switchView('map');
+  requestAnimationFrame(() => {
+    map.invalidateSize();
+    map.setView([selected!.lat, selected!.lon], Math.max(map.getZoom(), 14));
+    renderAll(false);
+  });
+});
+
+/* ---------------- views ---------------- */
+function switchView(view: 'map' | 'list' | 'stats'): void {
+  currentView = view;
+  document.querySelectorAll<HTMLButtonElement>('.nav-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === view);
+  });
+  document.querySelectorAll<HTMLElement>('.view').forEach((s) => {
+    s.classList.toggle('active', s.id === `view-${view}`);
+  });
+  if (view === 'map') {
+    requestAnimationFrame(() => {
+      map.invalidateSize();
+      renderAll(false);
+    });
+  } else if (view === 'list') {
+    renderList(currentFiltered());
+  } else {
+    renderStats();
+  }
+}
+document.querySelectorAll<HTMLButtonElement>('.nav-btn').forEach((btn) => {
+  btn.addEventListener('click', () => switchView(btn.dataset.view as 'map' | 'list' | 'stats'));
+});
+
+/* ---------------- controls ---------------- */
+for (const r of RANGES) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = r.label;
+  btn.dataset.days = String(r.days);
+  btn.className = r.days === rangeDays ? 'active' : '';
+  btn.setAttribute('aria-pressed', String(r.days === rangeDays));
+  btn.addEventListener('click', () => {
+    rangeDays = r.days;
+    listLimit = LIST_PAGE;
+    rangeControl.querySelectorAll('button').forEach((b) => {
+      const active = Number(b.dataset.days) === rangeDays;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    renderAll();
+  });
+  rangeControl.append(btn);
+}
+
+searchInput.addEventListener('input', () => {
+  query = searchInput.value;
+  listLimit = LIST_PAGE;
+  renderAll(false);
+  renderCategoryChipsCountOnly();
+});
+function renderCategoryChipsCountOnly(): void {
+  renderCategoryChips();
+}
+
+$<HTMLButtonElement>('show-more').addEventListener('click', () => {
+  listLimit += LIST_PAGE;
+  renderList(currentFiltered());
+});
+
+/* ---------------- loading / cache / refresh ---------------- */
+interface CacheShape { at: number; incidents: Incident[] }
+
+function loadCache(): CacheShape | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CacheShape;
+    if (!Array.isArray(parsed.incidents) || typeof parsed.at !== 'number') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveCache(): void {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), incidents } satisfies CacheShape));
+  } catch {
+    /* storage full/unavailable — cache is best-effort */
+  }
+}
+
+function setUpdatedLabel(at: number | null, stale: boolean): void {
+  if (at === null) {
+    updatedLabel.textContent = 'No data yet — tap refresh';
+    return;
+  }
+  const when = new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  updatedLabel.textContent = `${stale ? 'Showing cached data from' : 'Updated'} ${when} · ${incidents.length} incidents (30 days)`;
+}
+
+async function load(blocking: boolean): Promise<void> {
+  if (blocking && incidents.length === 0) loadingOverlay.hidden = false;
+  $<HTMLButtonElement>('refresh-btn').setAttribute('aria-busy', 'true');
+  try {
+    incidents = await fetchLast30Days();
+    saveCache();
+    errorBanner.hidden = true;
+    setUpdatedLabel(Date.now(), false);
+    listLimit = LIST_PAGE;
+    renderAll();
+  } catch {
+    errorText.textContent = incidents.length
+      ? 'Couldn’t refresh — showing the last loaded data.'
+      : 'Couldn’t load incidents. Check your connection and retry.';
+    errorBanner.hidden = false;
+    setUpdatedLabel(incidents.length ? (loadCache()?.at ?? null) : null, true);
+  } finally {
+    loadingOverlay.hidden = true;
+    $<HTMLButtonElement>('refresh-btn').removeAttribute('aria-busy');
+  }
+}
+
+$<HTMLButtonElement>('refresh-btn').addEventListener('click', () => void load(false));
+$<HTMLButtonElement>('error-retry').addEventListener('click', () => void load(false));
+
+$<HTMLAnchorElement>('official-link').addEventListener('click', async (e) => {
+  e.preventDefault();
+  if (Capacitor.isNativePlatform()) {
+    await Browser.open({ url: OFFICIAL_URL });
+  } else {
+    window.open(OFFICIAL_URL, '_blank', 'noopener');
+  }
+});
+
+/* ---------------- boot ---------------- */
+const startView = new URLSearchParams(location.search).get('view');
+if (startView === 'list' || startView === 'stats' || startView === 'map') {
+  switchView(startView);
+}
+const cached = loadCache();
+if (cached && cached.incidents.length) {
+  incidents = cached.incidents;
+  setUpdatedLabel(cached.at, true);
+  renderAll();
+  loadingOverlay.hidden = true;
+  void load(false);
+} else {
+  void load(true);
+}
