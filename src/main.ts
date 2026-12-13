@@ -57,13 +57,50 @@ const loadingOverlay = $<HTMLDivElement>('loading');
 
 /* ---------------- map ---------------- */
 const map = L.map('map', { zoomControl: true }).setView([46.82, -100.73], 13);
-// Esri World Dark Gray Canvas — same basemap as the city dashboard, no API key
-// (CARTO's dark tiles now require a key, verified by screenshot 2026-12-13).
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-  attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors',
-  maxZoom: 19,
-}).addTo(map);
+// Basemap layers (all Esri, no API key — verified 2026-12-13; CARTO now needs a key).
+// Default: World Imagery (satellite) + reference labels. Toggle switches to
+// World Dark Gray Canvas — the same basemap as the city dashboard.
+const darkTiles = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  {
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors',
+    maxZoom: 19,
+  },
+);
+const satelliteTiles = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  {
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+    maxZoom: 19,
+  },
+);
+const labelTiles = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+  { attribution: 'Esri', maxZoom: 19, pane: 'shadowPane' },
+);
+satelliteTiles.addTo(map);
+labelTiles.addTo(map);
 const markerLayer = L.layerGroup().addTo(map);
+
+let basemap: 'satellite' | 'dark' = 'satellite';
+const basemapToggle = $<HTMLButtonElement>('basemap-toggle');
+basemapToggle.addEventListener('click', () => {
+  if (basemap === 'satellite') {
+    map.removeLayer(satelliteTiles);
+    map.removeLayer(labelTiles);
+    darkTiles.addTo(map);
+    map.getContainer().classList.add('map-dark');
+    basemap = 'dark';
+    basemapToggle.textContent = 'Satellite';
+  } else {
+    map.removeLayer(darkTiles);
+    satelliteTiles.addTo(map);
+    labelTiles.addTo(map);
+    map.getContainer().classList.remove('map-dark');
+    basemap = 'satellite';
+    basemapToggle.textContent = 'Dark';
+  }
+});
 
 function dominantCategory(group: Incident[]): Category {
   const counts = countByCategory(group);
@@ -122,6 +159,11 @@ map.on('moveend zoomend', () => {
 });
 
 /* ---------------- filtering / rendering ---------------- */
+function formatCount(n: number): string {
+  if (n < 1000) return String(n);
+  return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+}
+
 function rangeFiltered(): Incident[] {
   return filterIncidents(incidents, { rangeDays, category: 'ALL', nowMs: Date.now() });
 }
@@ -144,7 +186,7 @@ function renderCategoryChips(): void {
     label.textContent = CATEGORY_LABEL[cat];
     const num = document.createElement('span');
     num.className = 'chip-count mono';
-    num.textContent = String(cat === 'ALL' ? counts.total : counts[cat]);
+    num.textContent = formatCount(cat === 'ALL' ? counts.total : counts[cat]);
     btn.append(label, num);
     btn.addEventListener('click', () => {
       category = cat;
@@ -407,7 +449,7 @@ function setUpdatedLabel(at: number | null, stale: boolean): void {
     return;
   }
   const when = new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  updatedLabel.textContent = `${stale ? 'Showing cached data from' : 'Updated'} ${when} · ${incidents.length} incidents (30 days)`;
+  updatedLabel.textContent = `${stale ? 'Cached from' : 'Updated'} ${when} · ${incidents.length} in 30d`;
 }
 
 async function load(blocking: boolean): Promise<void> {
@@ -435,13 +477,15 @@ async function load(blocking: boolean): Promise<void> {
 $<HTMLButtonElement>('refresh-btn').addEventListener('click', () => void load(false));
 $<HTMLButtonElement>('error-retry').addEventListener('click', () => void load(false));
 
-$<HTMLAnchorElement>('official-link').addEventListener('click', async (e) => {
-  e.preventDefault();
-  if (Capacitor.isNativePlatform()) {
-    await Browser.open({ url: OFFICIAL_URL });
-  } else {
-    window.open(OFFICIAL_URL, '_blank', 'noopener');
-  }
+document.querySelectorAll<HTMLAnchorElement>('.official-link').forEach((link) => {
+  link.addEventListener('click', async (e) => {
+    e.preventDefault();
+    if (Capacitor.isNativePlatform()) {
+      await Browser.open({ url: OFFICIAL_URL });
+    } else {
+      window.open(OFFICIAL_URL, '_blank', 'noopener');
+    }
+  });
 });
 
 /* ---------------- boot ---------------- */

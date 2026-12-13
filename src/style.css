@@ -49,7 +49,8 @@ body::after {
 
 /* ---------- header ---------- */
 .app-header {
-  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 0;
+  flex: none;
 }
 .header-row { display: flex; align-items: flex-start; gap: 12px; }
 .title-block { flex: 1; min-width: 0; }
@@ -57,7 +58,8 @@ body::after {
 .glitch {
   position: relative;
   margin: 0;
-  font-size: clamp(21px, 6vw, 30px);
+  white-space: nowrap;
+  font-size: clamp(19px, 5.4vw, 27px);
   font-weight: 900; font-style: italic; letter-spacing: 0.06em; line-height: 1.05;
   background: linear-gradient(180deg, #d9fbff 0%, var(--cyan) 24%, var(--violet) 52%, var(--pink) 80%, #ffd319 112%);
   -webkit-background-clip: text; background-clip: text;
@@ -90,7 +92,10 @@ body::after {
   margin: 4px 0 0; font-size: 10.5px; font-weight: 700; letter-spacing: 0.16em; white-space: nowrap;
   color: var(--cyan); text-shadow: 0 0 8px rgba(0, 229, 255, 0.65);
 }
-.updated-label { margin: 8px 0 0; font-size: 12px; color: var(--dim); }
+.updated-label {
+  margin: 6px 0 0; font-size: 12px; color: var(--dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .sunset-divider {
   height: 3px; margin-top: 10px; border-radius: 2px;
   background: var(--sunset);
@@ -107,18 +112,20 @@ body::after {
 
 /* ---------- filter bar ---------- */
 .filter-bar {
-  display: flex; flex-direction: column; gap: 10px;
-  padding: 12px 16px 4px;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 16px 2px;
+  flex: none;
 }
-.segmented, .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.segmented button, .chips button { flex: 1; }
+.segmented, .chips { display: flex; gap: 8px; flex-wrap: nowrap; }
+.segmented button, .chips button { flex: 1 1 0; min-width: 0; }
 
 .segmented button, .chips button {
-  min-height: 40px; padding: 8px 10px;
+  min-height: 37px; padding: 6px 8px;
   border-radius: 999px; border: 1px solid var(--line-soft);
   background: rgba(28, 15, 56, 0.85); color: var(--dim);
-  font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.04em;
+  font: inherit; font-size: 12.5px; font-weight: 700; letter-spacing: 0.03em;
   cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .segmented button.active {
   color: #fff; border-color: var(--cyan);
@@ -133,6 +140,7 @@ body::after {
 
 /* ---------- error banner ---------- */
 .error-banner {
+  flex: none;
   margin: 10px 16px 0; padding: 10px 12px;
   display: flex; align-items: center; gap: 12px;
   border: 1px solid var(--pink); border-radius: 12px;
@@ -151,23 +159,38 @@ body::after {
 .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .view.active { display: flex; }
 
+.map-wrap {
+  flex: 1; min-height: 0;
+  margin: 12px 16px 0;
+  position: relative; display: flex;
+}
 #map {
-  flex: 1; min-height: 260px; margin: 12px 16px 0;
+  flex: 1; min-height: 0; width: 100%;
   border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
   background: var(--void-2);
   box-shadow: 0 0 24px rgba(123, 63, 228, 0.35);
   z-index: 0;
 }
-.leaflet-tile-pane { filter: hue-rotate(14deg) saturate(1.3) brightness(0.92); }
+.basemap-toggle {
+  position: absolute; top: 10px; right: 10px; z-index: 600;
+  min-height: 38px; padding: 8px 14px;
+  border-radius: 999px; border: 1px solid var(--cyan);
+  background: rgba(11, 6, 20, 0.88); color: var(--cyan);
+  font: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: 0.06em;
+  cursor: pointer; box-shadow: 0 0 12px rgba(0, 229, 255, 0.35);
+}
+.leaflet-tile-pane { filter: saturate(1.12) contrast(1.04); }
+#map.map-dark .leaflet-tile-pane { filter: hue-rotate(14deg) saturate(1.3) brightness(0.92); }
 .leaflet-control-attribution {
   background: rgba(11, 6, 20, 0.8) !important; color: var(--dim) !important; font-size: 9px !important;
+  max-width: 72%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .leaflet-control-attribution a { color: var(--violet) !important; }
 .leaflet-bar a {
   background: var(--panel) !important; color: var(--text) !important;
   border-color: var(--line-soft) !important;
 }
-.map-note { margin: 10px 20px 0; font-size: 12.5px; color: var(--dim); text-align: center; }
+.map-note { flex: none; margin: 9px 20px 10px; font-size: 12.5px; color: var(--dim); text-align: center; }
 .map-note strong { color: var(--pink); }
 
 .incident-dot {
@@ -187,6 +210,7 @@ body::after {
 
 /* ---------- list ---------- */
 .search-box {
+  flex: none;
   margin: 12px 16px 0; min-height: 48px; padding: 0 14px;
   display: flex; align-items: center; gap: 10px;
   border: 1px solid var(--line); border-radius: 14px;
@@ -197,11 +221,13 @@ body::after {
   color: var(--text); font: inherit; font-size: 16px;
 }
 .search-box input::placeholder { color: var(--dim); }
-.list-count { margin: 10px 20px 0; font-size: 12px; color: var(--dim); letter-spacing: 0.08em; }
-.incident-list {
-  list-style: none; margin: 8px 0 0; padding: 0 16px 16px;
-  overflow-y: auto; flex: 1; min-height: 0;
+.list-count { flex: none; margin: 10px 20px 0; font-size: 12px; color: var(--dim); letter-spacing: 0.08em; }
+.list-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 10px 16px 16px;
+  -webkit-overflow-scrolling: touch;
 }
+.incident-list { list-style: none; margin: 0; padding: 0; }
 .incident-row {
   width: 100%; text-align: left; cursor: pointer;
   display: flex; flex-direction: column; gap: 3px;
@@ -231,15 +257,17 @@ body::after {
 .empty-state { margin: 24px 20px; text-align: center; color: var(--dim); }
 .empty-title { color: var(--pink); font-weight: 900; letter-spacing: 0.18em; text-shadow: 0 0 10px rgba(255,45,149,.6); }
 .show-more-btn {
-  margin: 0 16px 16px; min-height: 48px; border-radius: 14px;
+  display: block; width: 100%;
+  margin: 0 0 8px; min-height: 48px; border-radius: 14px;
   border: 1px solid var(--line); background: var(--panel);
   color: var(--cyan); font: inherit; font-weight: 800; cursor: pointer;
 }
 
 /* ---------- stats ---------- */
-.stats-tabs { margin: 12px 16px 0; }
+.stats-tabs { flex: none; margin: 12px 16px 0; }
 .stats-hero {
-  margin: 16px 16px 0; padding: 18px; text-align: center;
+  flex: none;
+  margin: 14px 16px 0; padding: 14px 18px; text-align: center;
   border: 1px solid var(--line); border-radius: 16px;
   background: radial-gradient(80% 120% at 50% 0%, rgba(185,103,255,.25), transparent), var(--panel);
   box-shadow: 0 0 20px rgba(123,63,228,.3);
@@ -249,7 +277,12 @@ body::after {
   color: #fff; text-shadow: 0 0 16px var(--cyan), 0 0 34px rgba(255,45,149,.55);
 }
 .stats-count-label { font-size: 12px; letter-spacing: 0.28em; color: var(--dim); text-transform: uppercase; }
-.stats-list { list-style: none; margin: 14px 0 0; padding: 0 16px; overflow-y: auto; flex: 1; min-height: 0; }
+.stats-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 14px 16px 16px;
+  -webkit-overflow-scrolling: touch;
+}
+.stats-list { list-style: none; margin: 0; padding: 0; }
 .stats-row {
   width: 100%; margin: 0 0 10px; padding: 11px 14px; cursor: pointer;
   border-radius: 12px; border: 1px solid var(--line-soft);
@@ -263,7 +296,7 @@ body::after {
   height: 100%; border-radius: 999px; background: var(--sunset);
   box-shadow: 0 0 10px rgba(255,45,149,.7);
 }
-.stats-note { margin: 6px 20px 12px; font-size: 12px; color: var(--dim); text-align: center; }
+.stats-note { margin: 2px 4px 6px; font-size: 12px; color: var(--dim); text-align: center; }
 
 /* ---------- footer / nav ---------- */
 .app-footer {
@@ -273,6 +306,7 @@ body::after {
 .app-footer a { color: var(--cyan); font-weight: 700; }
 
 .bottom-nav {
+  flex: none;
   display: flex;
   padding: 6px 10px calc(env(safe-area-inset-bottom, 0px) + 8px);
   border-top: 1px solid var(--line);
@@ -345,6 +379,20 @@ body::after {
 
 button:focus-visible, input:focus-visible, a:focus-visible {
   outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+  /* counts would truncate labels ("Traffi…") on phones; counts live in Stats + list header */
+  .chip-count { display: none; }
+}
+
+/* short screens / large system font: shrink fixed chrome, protect the scroll area */
+@media (max-height: 720px) {
+  .subtitle { display: none; }
+  .app-header { padding-top: calc(env(safe-area-inset-top, 0px) + 8px); }
+  .glitch { font-size: 20px; }
+  .stats-count { font-size: 40px; }
+  .stats-hero { padding: 10px 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -35,7 +35,10 @@
 
       <main id="main">
         <section id="view-map" class="view active" aria-label="Map">
-          <div id="map" aria-label="Incident map of Bismarck"></div>
+          <div class="map-wrap">
+            <div id="map" aria-label="Incident map of Bismarck"></div>
+            <button id="basemap-toggle" class="basemap-toggle" type="button" aria-label="Switch map style">Dark</button>
+          </div>
           <p class="map-note">Locations are intentionally offset by the City — <strong>not</strong> exact incident addresses. Tap a cluster to zoom in.</p>
         </section>
 
@@ -45,12 +48,18 @@
             <input id="search-input" type="search" placeholder="Search nature or street…" autocomplete="off" aria-label="Search incidents" />
           </label>
           <p id="list-count" class="list-count mono"></p>
-          <ul id="incident-list" class="incident-list"></ul>
-          <div id="list-empty" class="empty-state" hidden>
-            <p class="empty-title">NO SIGNAL IN THE VOID</p>
-            <p>No incidents match these filters. Try a wider date range or clear the search.</p>
+          <div class="list-scroll">
+            <ul id="incident-list" class="incident-list"></ul>
+            <div id="list-empty" class="empty-state" hidden>
+              <p class="empty-title">NO SIGNAL IN THE VOID</p>
+              <p>No incidents match these filters. Try a wider date range or clear the search.</p>
+            </div>
+            <button id="show-more" class="show-more-btn" type="button" hidden>Show more</button>
+            <footer class="app-footer">
+              <p>Unofficial app — not affiliated with the City of Bismarck or its Police Department.</p>
+              <p>Data: City of Bismarck GIS · <a class="official-link" href="https://bismarck.maps.arcgis.com/apps/dashboards/b2e6a2b4ff9f4e9bb0ce4049f0fee806" target="_blank" rel="noopener">Official dashboard</a></p>
+            </footer>
           </div>
-          <button id="show-more" class="show-more-btn" type="button" hidden>Show more</button>
         </section>
 
         <section id="view-stats" class="view" aria-label="Statistics">
@@ -59,16 +68,16 @@
             <span id="stats-count" class="stats-count mono">0</span>
             <span id="stats-count-label" class="stats-count-label">incidents</span>
           </div>
-          <ul id="stats-list" class="stats-list"></ul>
-          <p class="stats-note">Ranked by incident nature for the selected date range. Tap a row to filter the incident list.</p>
+          <div class="stats-scroll">
+            <ul id="stats-list" class="stats-list"></ul>
+            <p class="stats-note">Ranked by incident nature for the selected date range. Tap a row to filter the incident list.</p>
+            <footer class="app-footer">
+              <p>Unofficial app — not affiliated with the City of Bismarck or its Police Department. Incident locations are intentionally offset and are not precise locations.</p>
+              <p>Data: City of Bismarck GIS · <a class="official-link" href="https://bismarck.maps.arcgis.com/apps/dashboards/b2e6a2b4ff9f4e9bb0ce4049f0fee806" target="_blank" rel="noopener">Official dashboard</a></p>
+            </footer>
+          </div>
         </section>
       </main>
-
-      <footer class="app-footer">
-        <p>Unofficial app — not affiliated with the City of Bismarck or its Police Department.</p>
-        <p>Data: City of Bismarck GIS · <a id="official-link" href="https://bismarck.maps.arcgis.com/apps/dashboards/b2e6a2b4ff9f4e9bb0ce4049f0fee806" target="_blank" rel="noopener">Official dashboard</a></p>
-        <p>Incident locations are intentionally offset and are not precise locations.</p>
-      </footer>
 
       <nav class="bottom-nav" aria-label="Primary">
         <button type="button" class="nav-btn active" data-view="map" aria-label="Map">
