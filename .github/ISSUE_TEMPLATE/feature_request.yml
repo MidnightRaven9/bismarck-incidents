@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest an improvement for Bismarck Incidents
+title: "[FEATURE] "
+labels: ["enhancement"]
+assignees: ["MidnightRaven9"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do that the app does not support well today?
+      placeholder: Describe the situation or limitation.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      placeholder: Describe what you would like to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it would work in the app
+      description: Where it fits (Map, Incidents list, or Stats) and the controls you imagine.
+      placeholder: |
+        1. User opens ...
+        2. Taps ...
+        3. Sees ...
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      placeholder: Other ways to solve this, if any.
+  - type: input
+    id: mockups
+    attributes:
+      label: Mockups or references
+      placeholder: Links to screenshots or examples (optional).

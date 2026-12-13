@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a problem with Bismarck Incidents
+title: "[BUG] "
+labels: ["bug"]
+assignees: ["MidnightRaven9"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Where did the problem happen?
+      options:
+        - Android APK
+        - Web app (browser)
+    validations:
+      required: true
+  - type: input
+    id: appversion
+    attributes:
+      label: App version and device
+      placeholder: e.g. APK v1.0.0 on Samsung Galaxy, Android 14
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: A clear description of the problem.
+      placeholder: Tell us what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the app
+        2. Select date range / category "..."
+        3. Tap "..."
+        4. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+      placeholder: |
+        Expected:
+        Actual:
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
+      description: Screenshots or screen recording if you have them. Please do NOT attach personal data (names, phone numbers, exact addresses) — the app only ever shows block-level locations.
+      placeholder: Optional.
