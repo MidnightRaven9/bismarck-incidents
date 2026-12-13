@@ -57,16 +57,8 @@ const loadingOverlay = $<HTMLDivElement>('loading');
 
 /* ---------------- map ---------------- */
 const map = L.map('map', { zoomControl: true }).setView([46.82, -100.73], 13);
-// Basemap layers (all Esri, no API key — verified 2026-12-13; CARTO now needs a key).
-// Default: World Imagery (satellite) + reference labels. Toggle switches to
-// World Dark Gray Canvas — the same basemap as the city dashboard.
-const darkTiles = L.tileLayer(
-  'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-  {
-    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors',
-    maxZoom: 19,
-  },
-);
+// Basemap (Esri, no API key — verified 2026-12-13; CARTO now needs a key):
+// World Imagery (satellite) + reference labels. Satellite-only by owner request (v1.0.2).
 const satelliteTiles = L.tileLayer(
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   {
@@ -81,26 +73,6 @@ const labelTiles = L.tileLayer(
 satelliteTiles.addTo(map);
 labelTiles.addTo(map);
 const markerLayer = L.layerGroup().addTo(map);
-
-let basemap: 'satellite' | 'dark' = 'satellite';
-const basemapToggle = $<HTMLButtonElement>('basemap-toggle');
-basemapToggle.addEventListener('click', () => {
-  if (basemap === 'satellite') {
-    map.removeLayer(satelliteTiles);
-    map.removeLayer(labelTiles);
-    darkTiles.addTo(map);
-    map.getContainer().classList.add('map-dark');
-    basemap = 'dark';
-    basemapToggle.textContent = 'Satellite';
-  } else {
-    map.removeLayer(darkTiles);
-    satelliteTiles.addTo(map);
-    labelTiles.addTo(map);
-    map.getContainer().classList.remove('map-dark');
-    basemap = 'satellite';
-    basemapToggle.textContent = 'Dark';
-  }
-});
 
 function dominantCategory(group: Incident[]): Category {
   const counts = countByCategory(group);
@@ -462,6 +434,15 @@ async function load(blocking: boolean): Promise<void> {
     setUpdatedLabel(Date.now(), false);
     listLimit = LIST_PAGE;
     renderAll();
+    // Deep link: ?incident=<eventId> (or "first") opens that incident's details.
+    const incidentParam = new URLSearchParams(location.search).get('incident');
+    if (incidentParam) {
+      const target =
+        incidentParam === 'first'
+          ? currentFiltered()[0]
+          : incidents.find((i) => i.eventId === incidentParam);
+      if (target) openDetail(target);
+    }
   } catch {
     errorText.textContent = incidents.length
       ? 'Couldn’t refresh — showing the last loaded data.'
