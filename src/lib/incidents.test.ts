@@ -11,6 +11,7 @@ import {
   countByCategory,
   byNature,
   RANGES,
+  parseStartView,
   type Incident,
 } from './incidents.ts';
 
@@ -135,6 +136,23 @@ test('RANGES matches the dashboard date selector', () => {
     { label: '14D', days: 14 },
     { label: '30D', days: 30 },
   ]);
+});
+
+test('parseStartView defaults to Bismarck when params are missing or invalid', () => {
+  assert.deepEqual(parseStartView(''), { center: [46.82, -100.73], zoom: 13 });
+  assert.deepEqual(parseStartView('?view=map'), { center: [46.82, -100.73], zoom: 13 });
+  assert.deepEqual(parseStartView('?lat=46.8'), { center: [46.82, -100.73], zoom: 13 });
+  assert.deepEqual(parseStartView('?lat=999&lon=0&zoom=99'), { center: [46.82, -100.73], zoom: 13 });
+  assert.deepEqual(parseStartView('?lat=abc&lon=-100&zoom=13'), { center: [46.82, -100.73], zoom: 13 });
+});
+
+test('parseStartView accepts a valid lat/lon/zoom deep link', () => {
+  assert.deepEqual(parseStartView('?lat=46.802&lon=-100.782&zoom=18'), {
+    center: [46.802, -100.782],
+    zoom: 18,
+  });
+  assert.equal(parseStartView('?zoom=20').zoom, 20);
+  assert.equal(parseStartView('?zoom=2').zoom, 13);
 });
 
 test('fetchLast30Days paginates and dedupes across pages', async () => {

@@ -44,7 +44,7 @@ Download the signed release build from
 2. Tap it and allow “install unknown apps” for your browser/files app if asked.
 3. Open **Bismarck Incidents** — internet is required to load fresh incidents.
 
-Requirements: Android 8.0 (API 26) or newer. Package `app.bismarck.incidents`, v1.0.3.
+Requirements: Android 8.0 (API 26) or newer. Package `app.bismarck.incidents`, v1.0.4.
 
 ## Quick start (web)
 

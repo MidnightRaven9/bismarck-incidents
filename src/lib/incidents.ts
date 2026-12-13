@@ -24,6 +24,34 @@ export const RANGES: { label: string; days: number }[] = [
   { label: '30D', days: 30 },
 ];
 
+export interface StartView {
+  center: [number, number];
+  zoom: number;
+}
+
+/** Parse ?lat=&lon=&zoom= for a shareable map view; defaults to Bismarck at zoom 13. */
+export function parseStartView(search: string): StartView {
+  const fallback: StartView = { center: [46.82, -100.73], zoom: 13 };
+  const params = new URLSearchParams(search);
+  const latRaw = params.get('lat');
+  const lonRaw = params.get('lon');
+  const zoomRaw = params.get('zoom');
+  let center = fallback.center;
+  if (latRaw !== null && lonRaw !== null) {
+    const lat = Number(latRaw);
+    const lon = Number(lonRaw);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      center = [lat, lon];
+    }
+  }
+  let zoom = fallback.zoom;
+  if (zoomRaw !== null) {
+    const z = Number(zoomRaw);
+    if (Number.isFinite(z) && z >= 3 && z <= 20) zoom = z;
+  }
+  return { center, zoom };
+}
+
 export const SERVICE_URL =
   'https://services1.arcgis.com/XxHmL09eFqJWI0gE/arcgis/rest/services/Incidents_Test/FeatureServer/0/query';
 

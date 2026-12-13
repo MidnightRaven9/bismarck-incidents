@@ -9,6 +9,7 @@ import {
   byNature,
   countByCategory,
   fetchLast30Days,
+  parseStartView,
   filterIncidents,
   titleNature,
   type Category,
@@ -57,17 +58,8 @@ const loadingOverlay = $<HTMLDivElement>('loading');
 
 /* ---------------- map ---------------- */
 // Optional deep-link start view: ?lat=&lon=&zoom= (used for shareable map views)
-const startParams = new URLSearchParams(location.search);
-const startLat = Number(startParams.get('lat'));
-const startLon = Number(startParams.get('lon'));
-const startZoomRaw = Number(startParams.get('zoom'));
-const startCenter: [number, number] =
-  Number.isFinite(startLat) && Number.isFinite(startLon) && Math.abs(startLat) <= 90 && Math.abs(startLon) <= 180
-    ? [startLat, startLon]
-    : [46.82, -100.73];
-const startZoom =
-  Number.isFinite(startZoomRaw) && startZoomRaw >= 3 && startZoomRaw <= 20 ? startZoomRaw : 13;
-const map = L.map('map', { zoomControl: true, maxZoom: 20 }).setView(startCenter, startZoom);
+const startView = parseStartView(location.search);
+const map = L.map('map', { zoomControl: true, maxZoom: 20 }).setView(startView.center, startView.zoom);
 // Basemap (Esri, no API key — verified 2026-12-13; CARTO now needs a key):
 // World Imagery (satellite, native to zoom 20) + reference labels (native to 19).
 // Satellite-only by owner request (v1.0.2).
@@ -531,9 +523,9 @@ document.querySelectorAll<HTMLAnchorElement>('.official-link').forEach((link) =>
 });
 
 /* ---------------- boot ---------------- */
-const startView = new URLSearchParams(location.search).get('view');
-if (startView === 'list' || startView === 'stats' || startView === 'map') {
-  switchView(startView);
+const viewParam = new URLSearchParams(location.search).get('view');
+if (viewParam === 'list' || viewParam === 'stats' || viewParam === 'map') {
+  switchView(viewParam);
 }
 const cached = loadCache();
 if (cached && cached.incidents.length) {
