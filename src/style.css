@@ -338,6 +338,13 @@ body::after {
 }
 .detail-sheet[hidden], .sheet-scrim[hidden] { display: none; }
 .detail-close { position: absolute; top: 12px; right: 12px; }
+#cluster-sheet { z-index: 990; }
+#cluster-title {
+  margin: 6px 52px 0 0; font-size: 21px; font-weight: 900; font-style: italic;
+  color: #fff; text-shadow: 0 0 12px rgba(0,229,255,.6), 2px 0 rgba(255,45,149,.55), -2px 0 rgba(0,229,255,.55);
+}
+.cluster-list { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cluster-list .incident-row { margin: 0; }
 #detail-category { max-width: calc(100% - 60px); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .detail-sheet h2 {
   margin: 10px 44px 0 0; font-size: 24px; font-weight: 900; font-style: italic; letter-spacing: 0.02em;

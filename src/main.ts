@@ -56,19 +56,31 @@ const errorText = $<HTMLSpanElement>('error-text');
 const loadingOverlay = $<HTMLDivElement>('loading');
 
 /* ---------------- map ---------------- */
-const map = L.map('map', { zoomControl: true }).setView([46.82, -100.73], 13);
+// Optional deep-link start view: ?lat=&lon=&zoom= (used for shareable map views)
+const startParams = new URLSearchParams(location.search);
+const startLat = Number(startParams.get('lat'));
+const startLon = Number(startParams.get('lon'));
+const startZoomRaw = Number(startParams.get('zoom'));
+const startCenter: [number, number] =
+  Number.isFinite(startLat) && Number.isFinite(startLon) && Math.abs(startLat) <= 90 && Math.abs(startLon) <= 180
+    ? [startLat, startLon]
+    : [46.82, -100.73];
+const startZoom =
+  Number.isFinite(startZoomRaw) && startZoomRaw >= 3 && startZoomRaw <= 20 ? startZoomRaw : 13;
+const map = L.map('map', { zoomControl: true, maxZoom: 20 }).setView(startCenter, startZoom);
 // Basemap (Esri, no API key — verified 2026-12-13; CARTO now needs a key):
-// World Imagery (satellite) + reference labels. Satellite-only by owner request (v1.0.2).
+// World Imagery (satellite, native to zoom 20) + reference labels (native to 19).
+// Satellite-only by owner request (v1.0.2).
 const satelliteTiles = L.tileLayer(
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   {
     attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
-    maxZoom: 19,
+    maxZoom: 20,
   },
 );
 const labelTiles = L.tileLayer(
   'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-  { attribution: 'Esri', maxZoom: 19, pane: 'shadowPane' },
+  { attribution: 'Esri', maxZoom: 20, maxNativeZoom: 19, pane: 'shadowPane' },
 );
 satelliteTiles.addTo(map);
 labelTiles.addTo(map);
@@ -80,8 +92,11 @@ function dominantCategory(group: Incident[]): Category {
   return counts.TRAFFIC >= counts.OTHER ? 'TRAFFIC' : 'OTHER';
 }
 
+let firstClusterGroup: Incident[] | null = null;
+
 function renderMap(filtered: Incident[]): void {
   markerLayer.clearLayers();
+  firstClusterGroup = null;
   if (currentView !== 'map' || filtered.length === 0) return;
   const CELL = 72;
   const groups = new Map<string, Incident[]>();
@@ -105,6 +120,7 @@ function renderMap(filtered: Incident[]): void {
         .on('click', () => openDetail(inc))
         .addTo(markerLayer);
     } else {
+      if (!firstClusterGroup) firstClusterGroup = group;
       const lat = group.reduce((s, i) => s + i.lat, 0) / group.length;
       const lon = group.reduce((s, i) => s + i.lon, 0) / group.length;
       const dom = dominantCategory(group);
@@ -117,7 +133,16 @@ function renderMap(filtered: Incident[]): void {
       });
       L.marker([lat, lon], { icon })
         .on('click', () => {
-          map.fitBounds(L.latLngBounds(group.map((i) => [i.lat, i.lon] as [number, number])), { padding: [30, 30] });
+          // Many incidents share one exact offset coordinate (282 shared points in
+          // the first 2,000 rows) — those can never separate by zooming, and a
+          // same-point fitBounds visibly does nothing. Small clusters get a
+          // chooser list instead; larger spread-out clusters zoom in as before.
+          const uniquePoints = new Set(group.map((i) => `${i.lat},${i.lon}`)).size;
+          if (uniquePoints === 1 || group.length <= 8) {
+            openCluster(group);
+          } else {
+            map.fitBounds(L.latLngBounds(group.map((i) => [i.lat, i.lon] as [number, number])), { padding: [30, 30] });
+          }
         })
         .addTo(markerLayer);
     }
@@ -187,6 +212,27 @@ function formatDate(ts: number | null): string {
   });
 }
 
+function makeIncidentRow(inc: Incident): HTMLButtonElement {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = `incident-row cat-${inc.category}`;
+  const top = document.createElement('span');
+  top.className = 'row-top';
+  const nature = document.createElement('span');
+  nature.className = 'row-nature';
+  nature.textContent = titleNature(inc.nature) || 'Unknown incident';
+  const badge = document.createElement('span');
+  badge.className = `badge cat-${inc.category}`;
+  badge.textContent = CATEGORY_LABEL[inc.category];
+  top.append(nature, badge);
+  const meta = document.createElement('span');
+  meta.className = 'row-meta mono';
+  meta.textContent = `${blockLocation(inc)} · ${relativeTime(inc.closedAt)}`;
+  row.append(top, meta);
+  row.addEventListener('click', () => openDetail(inc));
+  return row;
+}
+
 function renderList(filtered: Incident[]): void {
   const list = $<HTMLUListElement>('incident-list');
   list.replaceChildren();
@@ -194,24 +240,7 @@ function renderList(filtered: Incident[]): void {
   const shown = sorted.slice(0, listLimit);
   for (const inc of shown) {
     const li = document.createElement('li');
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = `incident-row cat-${inc.category}`;
-    const top = document.createElement('span');
-    top.className = 'row-top';
-    const nature = document.createElement('span');
-    nature.className = 'row-nature';
-    nature.textContent = titleNature(inc.nature) || 'Unknown incident';
-    const badge = document.createElement('span');
-    badge.className = `badge cat-${inc.category}`;
-    badge.textContent = CATEGORY_LABEL[inc.category];
-    top.append(nature, badge);
-    const meta = document.createElement('span');
-    meta.className = 'row-meta mono';
-    meta.textContent = `${blockLocation(inc)} · ${relativeTime(inc.closedAt)}`;
-    row.append(top, meta);
-    row.addEventListener('click', () => openDetail(inc));
-    li.append(row);
+    li.append(makeIncidentRow(inc));
     list.append(li);
   }
   const rangeLabel = RANGES.find((r) => r.days === rangeDays)?.label ?? 'All time';
@@ -317,11 +346,39 @@ function openDetail(inc: Incident): void {
 
 function closeDetail(): void {
   $<HTMLDivElement>('detail-sheet').hidden = true;
+  // Keep the cluster chooser (if open) underneath; only drop the scrim with it.
+  if ($<HTMLDivElement>('cluster-sheet').hidden) {
+    $<HTMLDivElement>('sheet-scrim').hidden = true;
+  }
+}
+
+function openCluster(group: Incident[]): void {
+  const sorted = [...group].sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
+  $<HTMLHeadingElement>('cluster-title').textContent =
+    `${sorted.length} incident${sorted.length === 1 ? '' : 's'} here`;
+  const list = $<HTMLUListElement>('cluster-list');
+  list.replaceChildren();
+  for (const inc of sorted) {
+    const li = document.createElement('li');
+    li.append(makeIncidentRow(inc));
+    list.append(li);
+  }
+  $<HTMLDivElement>('cluster-sheet').hidden = false;
+  $<HTMLDivElement>('sheet-scrim').hidden = false;
+}
+
+function closeCluster(): void {
+  $<HTMLDivElement>('cluster-sheet').hidden = true;
+  $<HTMLDivElement>('detail-sheet').hidden = true;
   $<HTMLDivElement>('sheet-scrim').hidden = true;
 }
 
 $<HTMLButtonElement>('detail-close').addEventListener('click', closeDetail);
-$<HTMLDivElement>('sheet-scrim').addEventListener('click', closeDetail);
+$<HTMLButtonElement>('cluster-close').addEventListener('click', closeCluster);
+$<HTMLDivElement>('sheet-scrim').addEventListener('click', () => {
+  closeDetail();
+  closeCluster();
+});
 $<HTMLButtonElement>('detail-show-map').addEventListener('click', () => {
   if (!selected) return;
   switchView('map');
@@ -434,14 +491,18 @@ async function load(blocking: boolean): Promise<void> {
     setUpdatedLabel(Date.now(), false);
     listLimit = LIST_PAGE;
     renderAll();
-    // Deep link: ?incident=<eventId> (or "first") opens that incident's details.
-    const incidentParam = new URLSearchParams(location.search).get('incident');
+    // Deep links: ?incident=<eventId>|first opens details; ?cluster=first opens
+    // the first map cluster's chooser (handy for testing/sharing a spot).
+    const params = new URLSearchParams(location.search);
+    const incidentParam = params.get('incident');
     if (incidentParam) {
       const target =
         incidentParam === 'first'
           ? currentFiltered()[0]
           : incidents.find((i) => i.eventId === incidentParam);
       if (target) openDetail(target);
+    } else if (params.get('cluster') === 'first' && firstClusterGroup) {
+      openCluster(firstClusterGroup);
     }
   } catch {
     errorText.textContent = incidents.length

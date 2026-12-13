@@ -17,8 +17,11 @@ category, and search filter runs instantly on-device.
 ## Features
 
 - **Map** — clustered, colour-coded markers (Crime = hot pink, Traffic = cyan,
-  Service = violet) over Esri satellite imagery with street labels. Tap a
-  cluster to zoom in; tap a marker for details.
+  Service = violet) over Esri satellite imagery with street labels, zoomable
+  to street level (zoom 20). Tap a cluster to zoom in — clusters whose
+  incidents share one offset location (or small clusters) open a chooser list
+  instead, since those incidents can never separate by zooming; tap a marker
+  for details.
 - **Incidents** — newest-first list with search by nature or street. Details
   show only what the public dashboard shows: incident nature, category,
   block-level location (`1400 BLK SKYLINE BLVD`), date/time, Event ID, and
@@ -41,7 +44,7 @@ Download the signed release build from
 2. Tap it and allow “install unknown apps” for your browser/files app if asked.
 3. Open **Bismarck Incidents** — internet is required to load fresh incidents.
 
-Requirements: Android 8.0 (API 26) or newer. Package `app.bismarck.incidents`, v1.0.2.
+Requirements: Android 8.0 (API 26) or newer. Package `app.bismarck.incidents`, v1.0.3.
 
 ## Quick start (web)
 
