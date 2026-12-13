@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bismarck Incidents</string>
+    <string name="title_activity_main">Bismarck Incidents</string>
+    <string name="package_name">app.bismarck.incidents</string>
+    <string name="custom_url_scheme">app.bismarck.incidents</string>
+</resources>

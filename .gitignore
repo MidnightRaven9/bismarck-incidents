@@ -5,3 +5,4 @@ android/keystore.properties
 *.jks
 .DS_Store
 .superpowers/
+android/local.properties
